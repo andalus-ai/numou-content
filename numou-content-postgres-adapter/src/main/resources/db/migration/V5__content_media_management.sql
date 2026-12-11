@@ -34,3 +34,4 @@ CREATE TABLE content_media_reference (
  CONSTRAINT ck_content_media_reference_revision CHECK (revision_number >= 1)
 );
 CREATE INDEX ix_content_media_reference_content ON content_media_reference(tenant_id, content_id, revision_number);
+CREATE INDEX ix_content_media_reference_asset ON content_media_reference(tenant_id, media_asset_id);
