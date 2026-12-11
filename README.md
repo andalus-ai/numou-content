@@ -1,26 +1,22 @@
 # Numou Content
 
-Deployment-neutral content management and editorial foundation for the Numou platform.
-
-## Capabilities
-- Tenant-scoped content items with immutable, schema-bound revisions.
-- Versioned content-type schemas and lifecycle transitions.
-- Revision-bound media references and document-service integration.
-- Editorial review policies, immutable decisions/comments, and durable workflow outbox.
-
-CMS owns content and editorial policy. External workflow engines such as Gamelan coordinate work but do not authorize reviewers or approve content.
+Deployment-neutral Content Management capability for the Numou platform.
 
 ## Modules
-| Module | Responsibility |
-| --- | --- |
-| `numou-content-domain` | Content, revision, schema, lifecycle, editorial, and media domain |
-| `numou-content-spi` | Persistence, authorization, document, and workflow ports |
-| `numou-content-application` | Use cases and outbox dispatch |
-| `numou-content-postgres-adapter` | PostgreSQL persistence and Flyway migrations |
-| `numou-content-document-adapter` | Integration with the separate Document capability |
+- Domain — content identity, immutable revisions, schema-bound authoring, lifecycle, media and editorial invariants.
+- SPI — persistence, authorization, document storage and optional workflow ports.
+- Application — use cases, editorial review orchestration and durable outbox dispatch.
+- PostgreSQL adapter — tenant-scoped persistence, Flyway migrations and outbox delivery.
+- Document adapter — integration with the separately maintained Numou Document capability.
 
-## Repository status
-The module POM currently inherits the Numou framework parent through a sibling checkout at `../core/framework/pom.xml`, and the document adapter consumes the separately built `numou-document-application` artifact. Use the composed Numou build until standalone dependency publication is completed.
+## Operational guarantees
+- Tenant identity is part of persistence keys and repository operations.
+- Content revisions and editorial history are immutable; editorial decisions are bound to an exact revision.
+- External workflow calls are dispatched after commit through a lease-based outbox. Delivery is at-least-once; workflow adapters must deduplicate by event identity.
+- The editorial outbox exposes a tenant-scoped health summary (due pending, leased, dead-lettered and oldest pending age) without returning event payloads.
+- Gamelan remains an optional orchestration adapter; the CMS remains authoritative for editorial decisions.
 
-## Engineering guidance
-See [AGENTS.md](AGENTS.md) and the milestone notes in [docs](docs/).
+## Build topology
+The root Maven project currently inherits tech.kayys.numou:numou-framework:0.1.0-SNAPSHOT from the sibling ../core/framework/pom.xml. The Document adapter also consumes the separately built numou-document-application artifact. Build this repository from the composed Numou checkout until the parent and cross-capability artifacts are available from a versioned artifact repository. Do not treat a standalone build as verified until that dependency topology is resolved.
+
+See AGENTS.md for repository engineering rules and docs/ for milestone decisions.
