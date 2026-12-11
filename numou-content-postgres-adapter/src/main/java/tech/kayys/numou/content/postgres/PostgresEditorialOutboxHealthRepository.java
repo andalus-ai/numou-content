@@ -13,7 +13,7 @@ public final class PostgresEditorialOutboxHealthRepository implements EditorialO
     private static final String SQL = """
         SELECT
             count(*) FILTER (WHERE published_at IS NULL AND dead_lettered_at IS NULL
-                AND (lease_until IS NULL OR lease_until <= ?)) AS pending,
+                AND available_at <= ? AND (lease_until IS NULL OR lease_until <= ?)) AS pending,
             count(*) FILTER (WHERE published_at IS NULL AND dead_lettered_at IS NULL
                 AND lease_until > ?) AS leased,
             count(*) FILTER (WHERE dead_lettered_at IS NOT NULL) AS dead_lettered,
@@ -30,7 +30,7 @@ public final class PostgresEditorialOutboxHealthRepository implements EditorialO
         Objects.requireNonNull(asOf, "asOf");
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(SQL)) {
             Timestamp now = Timestamp.from(asOf);
-            statement.setTimestamp(1, now); statement.setTimestamp(2, now); statement.setObject(3, tenantId.value());
+            statement.setTimestamp(1, now); statement.setTimestamp(2, now); statement.setTimestamp(3, now); statement.setObject(4, tenantId.value());
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) return EditorialOutboxHealth.empty();
                 Timestamp oldest = result.getTimestamp("oldest_pending_at");
