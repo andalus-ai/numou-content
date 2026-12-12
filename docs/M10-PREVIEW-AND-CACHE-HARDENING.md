@@ -11,7 +11,7 @@
 ## Cache invalidation
 V10 adds a transactional outbox. A database trigger emits invalidation intent whenever publication state, public slug, or published revision changes. This captures publish, unpublish, and replacement transitions in the same transaction as the content mutation. Consumers must process at least once, be idempotent by (tenant_id,event_id), invalidate both old and new slug keys, and tolerate duplicate or out-of-order delivery by re-reading current published state before repopulating cache.
 
-The outbox is tenant-scoped and contains no body content. A delivery worker, retry policy, dead-letter policy, metrics and CDN-specific purge adapter are host/runtime integration responsibilities.
+The outbox is tenant-scoped and contains no body content. The PostgreSQL adapter provides tenant-scoped leased claims, acknowledgements, retry scheduling, and a bounded ten-attempt dead-letter transition. Consumers must be idempotent by (tenant_id,event_id). Metrics and CDN-specific purge adapters remain host/runtime integration responsibilities.
 
 ## Rollout
 Apply V9 before V10. Resolve duplicate published slugs before V9. Keep preview token secrets out of logs and never store plaintext credentials. Full database integration and composed Maven verification are still required in the Numou workspace.
