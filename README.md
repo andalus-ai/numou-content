@@ -14,10 +14,13 @@ Deployment-neutral Content Management capability for the Numou platform.
 - Content revisions and editorial history are immutable; editorial decisions are bound to an exact revision.
 - External workflow calls are dispatched after commit through a lease-based outbox. Delivery is at-least-once; workflow adapters must deduplicate by event identity.
 - The editorial outbox exposes a tenant-scoped health summary (due pending, leased, dead-lettered and oldest pending age) without returning event payloads.
-- Approved content can be scheduled against an exact revision; due publication and durable `CONTENT_PUBLISHED` event creation commit atomically.
+- Approved content can be scheduled against an exact revision; due publication, its published-revision snapshot, and durable `CONTENT_PUBLISHED` event creation commit atomically.
+- Public content lookup is tenant-scoped, published-only, revision-pinned, and returns a strong ETag.
+- Preview tokens are short-lived, revocable, tenant/revision-bound credentials; only token digests are persisted.
+- Publication-state and public-snapshot changes append tenant-scoped cache invalidation events transactionally; delivery uses leased, retryable outbox claims.
 - Gamelan remains an optional orchestration adapter; the CMS remains authoritative for editorial decisions.
 
 ## Build topology
 The root Maven project currently inherits tech.kayys.numou:numou-framework:0.1.0-SNAPSHOT from the sibling ../core/framework/pom.xml. The Document adapter also consumes the separately built numou-document-application artifact. Build this repository from the composed Numou checkout until the parent and cross-capability artifacts are available from a versioned artifact repository. Do not treat a standalone build as verified until that dependency topology is resolved.
 
-See AGENTS.md for repository engineering rules and docs/ for milestone decisions.
+See AGENTS.md for repository engineering rules and docs/ for milestone decisions. M11's schema and rollout contract is documented in [docs/M11-LOCALIZATION-AND-MULTI-SITE-PUBLISHING.md](docs/M11-LOCALIZATION-AND-MULTI-SITE-PUBLISHING.md).
