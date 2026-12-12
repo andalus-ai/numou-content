@@ -3,6 +3,7 @@ package tech.kayys.numou.content.application;
 import tech.kayys.numou.content.domain.TenantId;
 import tech.kayys.numou.content.spi.PublicContent;
 import tech.kayys.numou.content.spi.PublicContentRepository;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -38,6 +39,12 @@ public final class PublicContentDeliveryService {
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is required by the Java runtime", impossible);
         }
+    }
+
+    private void update(MessageDigest digest, String value) {
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+        digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
+        digest.update(bytes);
     }
 
     public record PublishedContentResponse(PublicContent content, String etag) {
