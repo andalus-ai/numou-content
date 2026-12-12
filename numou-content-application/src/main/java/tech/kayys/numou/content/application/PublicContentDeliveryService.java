@@ -1,0 +1,49 @@
+package tech.kayys.numou.content.application;
+
+import tech.kayys.numou.content.domain.TenantId;
+import tech.kayys.numou.content.spi.PublicContent;
+import tech.kayys.numou.content.spi.PublicContentRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Objects;
+import java.util.Optional;
+
+/** Public delivery use case. HTTP adapters can use the stable ETag for conditional GETs. */
+public final class PublicContentDeliveryService {
+    private final PublicContentRepository repository;
+
+    public PublicContentDeliveryService(PublicContentRepository repository) {
+        this.repository = Objects.requireNonNull(repository);
+    }
+
+    public Optional<PublishedContentResponse> findBySlug(TenantId tenantId, String slug) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        if (slug == null || slug.isBlank() || slug.length() > 500) {
+            throw new IllegalArgumentException("slug must contain 1..500 characters");
+        }
+        return repository.findPublishedBySlug(tenantId, slug)
+                .map(content -> new PublishedContentResponse(content, etag(content)));
+    }
+
+    private String etag(PublicContent content) {
+        String canonical = content.contentId() + "\n" + content.revisionNumber() + "\n"
+                + content.slug() + "\n" + content.title() + "\n" + content.body() + "\n"
+                + content.publishedAt();
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(canonical.getBytes(StandardCharsets.UTF_8));
+            return "\"" + HexFormat.of().formatHex(digest) + "\"";
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is required by the Java runtime", impossible);
+        }
+    }
+
+    public record PublishedContentResponse(PublicContent content, String etag) {
+        public PublishedContentResponse {
+            Objects.requireNonNull(content);
+            Objects.requireNonNull(etag);
+        }
+    }
+}
