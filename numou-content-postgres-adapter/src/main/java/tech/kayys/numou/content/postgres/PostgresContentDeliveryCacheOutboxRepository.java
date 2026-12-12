@@ -18,7 +18,7 @@ public final class PostgresContentDeliveryCacheOutboxRepository implements Conte
         String sql="""
             WITH candidates AS (
                 SELECT tenant_id,event_id FROM content_delivery_cache_outbox
-                 WHERE tenant_id=? AND delivered_at IS NULL AND available_at<=?
+                 WHERE tenant_id=? AND delivered_at IS NULL AND dead_lettered_at IS NULL AND attempts < 10 AND available_at<=?
                    AND (lease_until IS NULL OR lease_until<=?)
                  ORDER BY available_at,created_at,event_id
                  FOR UPDATE SKIP LOCKED LIMIT ?
@@ -47,7 +47,7 @@ public final class PostgresContentDeliveryCacheOutboxRepository implements Conte
         }catch(SQLException e){throw failure("acknowledge cache invalidation event",e);}
     }
     @Override public boolean retry(TenantId tenant,UUID event,UUID worker,Instant available,String error){
-        String sql="UPDATE content_delivery_cache_outbox SET attempts=attempts+1,available_at=?,last_error=?,lease_owner=NULL,lease_until=NULL WHERE tenant_id=? AND event_id=? AND lease_owner=? AND delivered_at IS NULL";
+        String sql="UPDATE content_delivery_cache_outbox SET attempts=attempts+1,available_at=?,last_error=?,dead_lettered_at=CASE WHEN attempts+1>=10 THEN clock_timestamp() ELSE NULL END,lease_owner=NULL,lease_until=NULL WHERE tenant_id=? AND event_id=? AND lease_owner=? AND delivered_at IS NULL AND dead_lettered_at IS NULL";
         String safe=error==null?"delivery failed":error.substring(0,Math.min(error.length(),2000));
         try(Connection c=dataSource.getConnection();PreparedStatement p=c.prepareStatement(sql)){
             p.setTimestamp(1,Timestamp.from(available));p.setString(2,safe);p.setObject(3,tenant.value());p.setObject(4,event);p.setObject(5,worker);return p.executeUpdate()==1;
