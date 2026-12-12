@@ -23,4 +23,4 @@ Deployment-neutral Content Management capability for the Numou platform.
 ## Build topology
 The root Maven project currently inherits tech.kayys.numou:numou-framework:0.1.0-SNAPSHOT from the sibling ../core/framework/pom.xml. The Document adapter also consumes the separately built numou-document-application artifact. Build this repository from the composed Numou checkout until the parent and cross-capability artifacts are available from a versioned artifact repository. Do not treat a standalone build as verified until that dependency topology is resolved.
 
-See AGENTS.md for repository engineering rules and docs/ for milestone decisions.
+See AGENTS.md for repository engineering rules and docs/ for milestone decisions. M11's schema and rollout contract is documented in [docs/M11-LOCALIZATION-AND-MULTI-SITE-PUBLISHING.md](docs/M11-LOCALIZATION-AND-MULTI-SITE-PUBLISHING.md).
