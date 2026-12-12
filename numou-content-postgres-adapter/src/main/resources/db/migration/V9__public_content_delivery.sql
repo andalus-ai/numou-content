@@ -21,7 +21,9 @@ ALTER TABLE content_entry
     ADD CONSTRAINT ck_content_entry_published_snapshot
         CHECK ((published_revision_number IS NULL) = (public_slug IS NULL)),
     ADD CONSTRAINT ck_content_entry_publication_timestamp
-        CHECK (published_revision_number IS NULL OR published_at IS NOT NULL);
+        CHECK (published_revision_number IS NULL OR published_at IS NOT NULL),
+    ADD CONSTRAINT ck_content_entry_published_has_snapshot
+        CHECK (status <> 'PUBLISHED' OR published_revision_number IS NOT NULL);
 
 CREATE UNIQUE INDEX uq_content_entry_tenant_public_slug
     ON content_entry (tenant_id, public_slug)
