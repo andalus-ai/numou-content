@@ -6,7 +6,8 @@ ALTER TABLE content_entry
 -- Preserve the currently published snapshot for databases upgraded after publication.
 UPDATE content_entry entry
    SET published_revision_number = entry.current_revision,
-       public_slug = revision.slug
+       public_slug = revision.slug,
+       published_at = COALESCE(entry.published_at, entry.updated_at)
   FROM content_revision revision
  WHERE entry.tenant_id = revision.tenant_id
    AND entry.content_id = revision.content_id
