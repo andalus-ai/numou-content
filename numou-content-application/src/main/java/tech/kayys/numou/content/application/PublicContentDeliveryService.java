@@ -29,13 +29,15 @@ public final class PublicContentDeliveryService {
     }
 
     private String etag(PublicContent content) {
-        String canonical = content.contentId() + "\n" + content.revisionNumber() + "\n"
-                + content.slug() + "\n" + content.title() + "\n" + content.body() + "\n"
-                + content.publishedAt();
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(canonical.getBytes(StandardCharsets.UTF_8));
-            return "\"" + HexFormat.of().formatHex(digest) + "\"";
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            update(digest, content.contentId());
+            update(digest, Integer.toString(content.revisionNumber()));
+            update(digest, content.slug());
+            update(digest, content.title());
+            update(digest, content.body());
+            update(digest, content.publishedAt().toString());
+            return "\"" + HexFormat.of().formatHex(digest.digest()) + "\"";
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is required by the Java runtime", impossible);
         }
