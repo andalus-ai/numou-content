@@ -57,6 +57,7 @@ CREATE TABLE content_delivery_cache_outbox (
     lease_until TIMESTAMPTZ,
     attempts INTEGER NOT NULL DEFAULT 0,
     last_error VARCHAR(2000),
+    dead_lettered_at TIMESTAMPTZ,
     PRIMARY KEY (tenant_id, event_id),
     CONSTRAINT fk_content_delivery_cache_entry
         FOREIGN KEY (tenant_id, content_id)
@@ -65,11 +66,12 @@ CREATE TABLE content_delivery_cache_outbox (
         CHECK (reason IN ('PUBLISHED', 'UNPUBLISHED', 'SNAPSHOT_CHANGED')),
     CONSTRAINT ck_content_delivery_cache_attempts CHECK (attempts >= 0),
     CONSTRAINT ck_content_delivery_cache_lease_pair CHECK ((lease_owner IS NULL) = (lease_until IS NULL)),
-    CONSTRAINT ck_content_delivery_cache_terminal CHECK (delivered_at IS NULL OR lease_owner IS NULL)
+    CONSTRAINT ck_content_delivery_cache_terminal CHECK ((delivered_at IS NULL AND dead_lettered_at IS NULL) OR lease_owner IS NULL),
+    CONSTRAINT ck_content_delivery_cache_outcome CHECK (delivered_at IS NULL OR dead_lettered_at IS NULL)
 );
 CREATE INDEX ix_content_delivery_cache_pending
     ON content_delivery_cache_outbox (available_at, created_at, event_id)
-    WHERE delivered_at IS NULL;
+    WHERE delivered_at IS NULL AND dead_lettered_at IS NULL;
 
 CREATE OR REPLACE FUNCTION content_enqueue_delivery_cache_invalidation()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -112,7 +114,7 @@ BEGIN
        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
         RAISE EXCEPTION 'cache invalidation event identity is immutable' USING ERRCODE = '55000';
     END IF;
-    IF OLD.delivered_at IS NOT NULL OR NEW.attempts < OLD.attempts THEN
+    IF OLD.delivered_at IS NOT NULL OR OLD.dead_lettered_at IS NOT NULL OR NEW.attempts < OLD.attempts THEN
         RAISE EXCEPTION 'delivered cache invalidation events are terminal' USING ERRCODE = '55000';
     END IF;
     RETURN NEW;
