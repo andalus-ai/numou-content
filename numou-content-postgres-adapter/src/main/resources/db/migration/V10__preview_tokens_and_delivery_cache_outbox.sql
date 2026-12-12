@@ -52,17 +52,23 @@ CREATE TABLE content_delivery_cache_outbox (
     reason VARCHAR(32) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL,
     delivered_at TIMESTAMPTZ,
+    available_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    lease_owner UUID,
+    lease_until TIMESTAMPTZ,
     attempts INTEGER NOT NULL DEFAULT 0,
+    last_error VARCHAR(2000),
     PRIMARY KEY (tenant_id, event_id),
     CONSTRAINT fk_content_delivery_cache_entry
         FOREIGN KEY (tenant_id, content_id)
         REFERENCES content_entry (tenant_id, content_id) ON DELETE RESTRICT,
     CONSTRAINT ck_content_delivery_cache_reason
         CHECK (reason IN ('PUBLISHED', 'UNPUBLISHED', 'SNAPSHOT_CHANGED')),
-    CONSTRAINT ck_content_delivery_cache_attempts CHECK (attempts >= 0)
+    CONSTRAINT ck_content_delivery_cache_attempts CHECK (attempts >= 0),
+    CONSTRAINT ck_content_delivery_cache_lease_pair CHECK ((lease_owner IS NULL) = (lease_until IS NULL)),
+    CONSTRAINT ck_content_delivery_cache_terminal CHECK (delivered_at IS NULL OR lease_owner IS NULL)
 );
 CREATE INDEX ix_content_delivery_cache_pending
-    ON content_delivery_cache_outbox (created_at, event_id)
+    ON content_delivery_cache_outbox (available_at, created_at, event_id)
     WHERE delivered_at IS NULL;
 
 CREATE OR REPLACE FUNCTION content_enqueue_delivery_cache_invalidation()
@@ -91,3 +97,27 @@ $$;
 CREATE TRIGGER trg_content_delivery_cache_invalidation
 AFTER UPDATE ON content_entry
 FOR EACH ROW EXECUTE FUNCTION content_enqueue_delivery_cache_invalidation();
+
+CREATE OR REPLACE FUNCTION content_guard_delivery_cache_outbox_update()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+       OR NEW.event_id IS DISTINCT FROM OLD.event_id
+       OR NEW.content_id IS DISTINCT FROM OLD.content_id
+       OR NEW.old_slug IS DISTINCT FROM OLD.old_slug
+       OR NEW.new_slug IS DISTINCT FROM OLD.new_slug
+       OR NEW.old_revision_number IS DISTINCT FROM OLD.old_revision_number
+       OR NEW.new_revision_number IS DISTINCT FROM OLD.new_revision_number
+       OR NEW.reason IS DISTINCT FROM OLD.reason
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'cache invalidation event identity is immutable' USING ERRCODE = '55000';
+    END IF;
+    IF OLD.delivered_at IS NOT NULL OR NEW.attempts < OLD.attempts THEN
+        RAISE EXCEPTION 'delivered cache invalidation events are terminal' USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_content_delivery_cache_outbox_guard
+BEFORE UPDATE ON content_delivery_cache_outbox
+FOR EACH ROW EXECUTE FUNCTION content_guard_delivery_cache_outbox_update();
