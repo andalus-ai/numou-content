@@ -3,7 +3,7 @@ ALTER TABLE content_entry
     ADD COLUMN scheduled_at TIMESTAMPTZ,
     ADD COLUMN published_at TIMESTAMPTZ,
     ADD CONSTRAINT ck_content_entry_schedule_state
-        CHECK ((status = 'SCHEDULED') = (scheduled_at IS NOT NULL));
+        CHECK (scheduled_at IS NULL OR status = 'SCHEDULED');
 
 CREATE INDEX ix_content_entry_due_publication
     ON content_entry (scheduled_at, tenant_id, content_id)
@@ -24,8 +24,6 @@ CREATE TABLE content_publishing_outbox (
     CONSTRAINT fk_content_publishing_outbox_revision
         FOREIGN KEY (tenant_id, content_id, revision_number)
         REFERENCES content_revision (tenant_id, content_id, revision_number) ON DELETE RESTRICT,
-    CONSTRAINT uq_content_publishing_event
-        UNIQUE (tenant_id, content_id, revision_number, event_type),
     CONSTRAINT ck_content_publishing_event_type
         CHECK (event_type IN ('CONTENT_PUBLISHED')),
     CONSTRAINT ck_content_publishing_attempts CHECK (attempts >= 0)
