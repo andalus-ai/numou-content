@@ -57,8 +57,17 @@ public final class PostgresScheduledPublishingRepository implements ScheduledPub
                  LIMIT ?
             ), published AS (
                 UPDATE content_entry entry
-                   SET status = 'PUBLISHED', scheduled_at = NULL, published_at = ?, updated_at = ?
+                   SET status = 'PUBLISHED', scheduled_at = NULL, published_at = ?, updated_at = ?,
+                       published_revision_number = entry.current_revision, public_slug = revision.slug
                   FROM due
+                  JOIN content_revision revision
+                    ON revision.tenant_id = due.tenant_id
+                   AND revision.content_id = due.content_id
+                   AND revision.revision_number = (
+                       SELECT current_revision FROM content_entry current_entry
+                        WHERE current_entry.tenant_id = due.tenant_id
+                          AND current_entry.content_id = due.content_id
+                   )
                  WHERE entry.tenant_id = due.tenant_id AND entry.content_id = due.content_id
                    AND entry.status = 'SCHEDULED'
                 RETURNING entry.tenant_id, entry.content_id, entry.current_revision, entry.published_at
