@@ -15,6 +15,8 @@ Deployment-neutral Content Management capability for the Numou platform.
 - External workflow calls are dispatched after commit through a lease-based outbox. Delivery is at-least-once; workflow adapters must deduplicate by event identity.
 - The editorial outbox exposes a tenant-scoped health summary (due pending, leased, dead-lettered and oldest pending age) without returning event payloads.
 - Approved content can be scheduled against an exact revision; due publication and durable `CONTENT_PUBLISHED` event creation commit atomically.
+- Public delivery resolves tenant-scoped slugs only for published entries and reads the exact revision captured at publication; draft revisions cannot leak into public responses.
+- Public responses expose a stable SHA-256 ETag for conditional HTTP caching; rendering and HTML sanitization remain host responsibilities.
 - Gamelan remains an optional orchestration adapter; the CMS remains authoritative for editorial decisions.
 
 ## Build topology
