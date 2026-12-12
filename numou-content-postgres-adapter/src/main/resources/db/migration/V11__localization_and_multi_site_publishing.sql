@@ -133,3 +133,15 @@ $$;
 CREATE TRIGGER trg_content_publication_target_identity
     BEFORE UPDATE ON content_publication_target
     FOR EACH ROW EXECUTE FUNCTION guard_content_publication_target_identity();
+
+-- Translation rows are immutable because they are part of an exact revision snapshot.
+CREATE FUNCTION reject_content_revision_translation_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'content revision translations are immutable';
+END;
+$$;
+
+CREATE TRIGGER trg_content_revision_translation_immutable
+    BEFORE UPDATE OR DELETE ON content_revision_translation
+    FOR EACH ROW EXECUTE FUNCTION reject_content_revision_translation_mutation();
