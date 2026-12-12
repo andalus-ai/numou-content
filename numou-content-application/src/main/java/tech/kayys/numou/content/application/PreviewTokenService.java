@@ -31,7 +31,7 @@ public final class PreviewTokenService {
     public IssuedPreviewToken issue(TenantId tenantId, String contentId, int revisionNumber, Duration ttl) {
         Objects.requireNonNull(tenantId); Objects.requireNonNull(contentId); Objects.requireNonNull(ttl);
         if(contentId.isBlank() || revisionNumber<1) throw new IllegalArgumentException("Invalid preview target");
-        if(ttl.isNegative() || ttl.isZero() || ttl.compareTo(MAX_TTL)>0)
+        if(ttl.compareTo(Duration.ofSeconds(1))<0 || ttl.compareTo(MAX_TTL)>0)
             throw new IllegalArgumentException("Preview token TTL must be between 1 second and 24 hours");
         byte[] bytes=new byte[32]; random.nextBytes(bytes);
         String token=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
