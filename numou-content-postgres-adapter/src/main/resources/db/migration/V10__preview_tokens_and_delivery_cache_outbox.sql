@@ -78,9 +78,10 @@ RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     reason_value VARCHAR(32);
 BEGIN
-    IF OLD.status IS DISTINCT FROM NEW.status
-       OR OLD.public_slug IS DISTINCT FROM NEW.public_slug
-       OR OLD.published_revision_number IS DISTINCT FROM NEW.published_revision_number THEN
+    IF (OLD.status = 'PUBLISHED' OR NEW.status = 'PUBLISHED')
+       AND (OLD.status IS DISTINCT FROM NEW.status
+            OR OLD.public_slug IS DISTINCT FROM NEW.public_slug
+            OR OLD.published_revision_number IS DISTINCT FROM NEW.published_revision_number) THEN
         reason_value := CASE
             WHEN NEW.status = 'PUBLISHED' THEN
                 CASE WHEN OLD.status = 'PUBLISHED' THEN 'SNAPSHOT_CHANGED' ELSE 'PUBLISHED' END
