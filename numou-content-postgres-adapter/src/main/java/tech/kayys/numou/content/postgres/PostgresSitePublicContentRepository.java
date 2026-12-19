@@ -51,8 +51,8 @@ public final class PostgresSitePublicContentRepository implements SitePublicCont
         Objects.requireNonNull(tenantId); Objects.requireNonNull(siteId);
         Objects.requireNonNull(requestedLocale); Objects.requireNonNull(localeCandidates);
         Objects.requireNonNull(slug);
-        if(localeCandidates.isEmpty() || localeCandidates.size()>3)
-            throw new IllegalArgumentException("One to three locale candidates are required");
+        if(localeCandidates.isEmpty() || localeCandidates.size()>20)
+            throw new IllegalArgumentException("One to twenty locale candidates are required");
         try(Connection c=dataSource.getConnection();PreparedStatement p=c.prepareStatement(SQL)) {
             Array candidates=c.createArrayOf("varchar",localeCandidates.toArray());
             try {
