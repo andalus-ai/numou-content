@@ -11,11 +11,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class PreviewTokenServiceTest {
     static final Instant NOW=Instant.parse("2026-12-12T12:00:00Z");
     static final class FakeRepository implements PreviewTokenRepository {
-        TenantId tenant; UUID id; String digest; String content; int revision; Instant expires; Instant revoked; UUID siteId; String localeTag;
+        TenantId tenant; UUID id; String digest; String content; int revision;
+        Instant expires; Instant revoked; UUID siteId; String localeTag;
         public void create(TenantId t,UUID i,String d,String c,int r,Instant e,Instant created) {
-            tenant=t;id=i;digest=d;content=c;revision=r;expires=e;
+            tenant=t;id=i;digest=d;content=c;revision=r;expires=e;siteId=null;localeTag=null;
         }
-        public void createScoped(TenantId t,UUID s,String locale,UUID i,String d,String c,int r,Instant e,Instant created) {\n            create(t,i,d,c,r,e,created);siteId=s;localeTag=locale;\n        }\n        public Optional<PreviewGrant> findActive(TenantId t,String d,Instant now) {
+        public void createScoped(TenantId t,UUID s,String locale,UUID i,String d,String c,
+                int r,Instant e,Instant created) {
+            create(t,i,d,c,r,e,created);siteId=s;localeTag=locale;
+        }
+        public Optional<PreviewGrant> findActive(TenantId t,String d,Instant now) {
             if(!Objects.equals(tenant,t)||!Objects.equals(digest,d)||revoked!=null||!expires.isAfter(now))
                 return Optional.empty();
             return Optional.of(new PreviewGrant(id,content,revision,expires,siteId,localeTag));
@@ -36,6 +41,16 @@ class PreviewTokenServiceTest {
         assertEquals(NOW.plusSeconds(600),issued.expiresAt());
         var grant=service.resolve(tenant,issued.token()).orElseThrow();
         assertEquals(3,grant.revisionNumber());
+        assertNull(grant.siteId());
+    }
+    @Test void issuesSiteAndLocaleScopedPreviewGrant() {
+        var repo=new FakeRepository();
+        var service=new PreviewTokenService(repo,Clock.fixed(NOW,ZoneOffset.UTC));
+        var tenant=new TenantId(UUID.randomUUID());var site=UUID.randomUUID();
+        var issued=service.issue(tenant,site,"id-ID",UUID.randomUUID().toString(),5,Duration.ofMinutes(5));
+        var grant=service.resolve(tenant,issued.token()).orElseThrow();
+        assertEquals(site,grant.siteId());
+        assertEquals("id-id",grant.localeTag());
     }
     @Test void rejectsWrongTenantAndMalformedTokens() {
         var repo=new FakeRepository();
