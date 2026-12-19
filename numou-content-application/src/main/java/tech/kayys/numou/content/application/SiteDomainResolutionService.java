@@ -20,7 +20,7 @@ public final class SiteDomainResolutionService {
     static String normalizeHost(String host) {
         Objects.requireNonNull(host, "host");
         String normalized = host.trim().toLowerCase(Locale.ROOT);
-        while (normalized.endsWith(".")) normalized = normalized.substring(0, normalized.length() - 1);
+        if (normalized.endsWith(".")) normalized = normalized.substring(0, normalized.length() - 1);
         if (!HOST.matcher(normalized).matches() || normalized.contains("..")
                 || normalized.contains(":") || normalized.contains("/") || normalized.contains("@"))
             throw new IllegalArgumentException("Invalid hostname");
