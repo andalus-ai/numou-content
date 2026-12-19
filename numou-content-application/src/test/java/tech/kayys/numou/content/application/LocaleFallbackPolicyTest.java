@@ -9,7 +9,7 @@ class LocaleFallbackPolicyTest {
         assertEquals(java.util.List.of("id-id","id","en-us"),policy.candidates("id-ID","en-US"));
     }
     @Test void normalizesUnderscoresAndLocaleCase() {
-        assertEquals(java.util.List.of("zh-hant-tw","zh-hant","en"),policy.candidates("ZH_Hant_TW","en"));
+        assertEquals(java.util.List.of("zh-hant-tw","zh-hant","zh","en"),policy.candidates("ZH_Hant_TW","en"));
     }
     @Test void rejectsMalformedLocaleTags() {
         assertThrows(IllegalArgumentException.class,()->policy.candidates("id--ID","en"));
