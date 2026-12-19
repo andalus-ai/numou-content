@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 
 /** Converts an untrusted Host value into a trusted site only through a verified domain record. */
 public final class SiteDomainResolutionService {
-    private static final Pattern HOST = Pattern.compile("(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*");
+    private static final Pattern HOST = Pattern.compile("(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*");
     private final ContentSiteDomainRepository repository;
     public SiteDomainResolutionService(ContentSiteDomainRepository repository) {
         this.repository = Objects.requireNonNull(repository);
