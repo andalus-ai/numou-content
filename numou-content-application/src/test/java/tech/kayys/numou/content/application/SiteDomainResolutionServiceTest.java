@@ -25,6 +25,7 @@ class SiteDomainResolutionServiceTest {
         var service=new SiteDomainResolutionService(host->Optional.empty());
         assertThrows(IllegalArgumentException.class,()->service.resolve("example.com:443"));
         assertThrows(IllegalArgumentException.class,()->service.resolve("example.com/path"));
-        assertThrows(IllegalArgumentException.class,()->service.resolve("example..com"));\n        assertThrows(IllegalArgumentException.class,()->service.resolve("example.com.."));
+        assertThrows(IllegalArgumentException.class,()->service.resolve("example..com"));
+        assertThrows(IllegalArgumentException.class,()->service.resolve("example.com.."));
     }
 }
