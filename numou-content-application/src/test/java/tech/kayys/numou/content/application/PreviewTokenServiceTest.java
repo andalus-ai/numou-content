@@ -11,14 +11,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class PreviewTokenServiceTest {
     static final Instant NOW=Instant.parse("2026-12-12T12:00:00Z");
     static final class FakeRepository implements PreviewTokenRepository {
-        TenantId tenant; UUID id; String digest; String content; int revision; Instant expires; Instant revoked;
+        TenantId tenant; UUID id; String digest; String content; int revision; Instant expires; Instant revoked; UUID siteId; String localeTag;
         public void create(TenantId t,UUID i,String d,String c,int r,Instant e,Instant created) {
             tenant=t;id=i;digest=d;content=c;revision=r;expires=e;
         }
-        public Optional<PreviewGrant> findActive(TenantId t,String d,Instant now) {
+        public void createScoped(TenantId t,UUID s,String locale,UUID i,String d,String c,int r,Instant e,Instant created) {\n            create(t,i,d,c,r,e,created);siteId=s;localeTag=locale;\n        }\n        public Optional<PreviewGrant> findActive(TenantId t,String d,Instant now) {
             if(!Objects.equals(tenant,t)||!Objects.equals(digest,d)||revoked!=null||!expires.isAfter(now))
                 return Optional.empty();
-            return Optional.of(new PreviewGrant(id,content,revision,expires));
+            return Optional.of(new PreviewGrant(id,content,revision,expires,siteId,localeTag));
         }
         public boolean revoke(TenantId t,UUID i,Instant at) {
             if(!Objects.equals(tenant,t)||!Objects.equals(id,i)||revoked!=null||!expires.isAfter(at))return false;
