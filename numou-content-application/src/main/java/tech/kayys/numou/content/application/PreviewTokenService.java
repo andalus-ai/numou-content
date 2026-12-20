@@ -20,6 +20,7 @@ public final class PreviewTokenService {
     private final PreviewTokenRepository repository;
     private final Clock clock;
     private final SecureRandom random;
+    private final LocaleFallbackPolicy localePolicy = new LocaleFallbackPolicy();
 
     public PreviewTokenService(PreviewTokenRepository repository, Clock clock) {
         this(repository, clock, new SecureRandom());
@@ -29,6 +30,17 @@ public final class PreviewTokenService {
         this.random=Objects.requireNonNull(random);
     }
     public IssuedPreviewToken issue(TenantId tenantId, String contentId, int revisionNumber, Duration ttl) {
+        return issueInternal(tenantId, null, null, contentId, revisionNumber, ttl);
+    }
+    /** Issues a preview credential constrained to one tenant-owned site and normalized locale. */
+    public IssuedPreviewToken issue(TenantId tenantId, UUID siteId, String localeTag,
+            String contentId, int revisionNumber, Duration ttl) {
+        Objects.requireNonNull(siteId, "siteId");
+        String normalizedLocale = localePolicy.normalize(localeTag);
+        return issueInternal(tenantId, siteId, normalizedLocale, contentId, revisionNumber, ttl);
+    }
+    private IssuedPreviewToken issueInternal(TenantId tenantId, UUID siteId, String localeTag,
+            String contentId, int revisionNumber, Duration ttl) {
         Objects.requireNonNull(tenantId); Objects.requireNonNull(contentId); Objects.requireNonNull(ttl);
         if(contentId.isBlank() || revisionNumber<1) throw new IllegalArgumentException("Invalid preview target");
         if(ttl.compareTo(Duration.ofSeconds(1))<0 || ttl.compareTo(MAX_TTL)>0)
@@ -37,7 +49,11 @@ public final class PreviewTokenService {
         String token=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         Instant now=clock.instant(), expires=now.plus(ttl);
         UUID id=UUID.randomUUID();
-        repository.create(tenantId,id,digest(token),contentId,revisionNumber,expires,now);
+        if (siteId == null) {
+            repository.create(tenantId,id,digest(token),contentId,revisionNumber,expires,now);
+        } else {
+            repository.createScoped(tenantId,siteId,localeTag,id,digest(token),contentId,revisionNumber,expires,now);
+        }
         return new IssuedPreviewToken(id,token,expires);
     }
     public Optional<PreviewGrant> resolve(TenantId tenantId, String token) {

@@ -26,7 +26,7 @@ The V11 migration is additive and introduces:
 
 ## Locale fallback contract
 
-The application delivery layer should resolve locale candidates in this order:
+The public route itself is resolved by the requested locale's publication target (the route slug is locale/site-specific). Once that target is found, the application resolves its content payload in this order:
 
 1. Exact requested locale (for example `id-id`).
 2. Parent language (for example `id`).
@@ -49,7 +49,7 @@ The intended public lookup key is:
 
 A cache key must include all four dimensions. Locale fallback must not collapse cache keys: cache the requested locale separately and include the resolved locale/revision in the cached representation or validator.
 
-The M11 schema establishes publication targets but does not yet replace the M9 single-site public repository contract or implement the paginated collection API. Those runtime ports, cursor pagination, and target-aware cache outbox delivery are follow-up work in M11 implementation hardening. Until then, the legacy M9 endpoint remains the supported public delivery contract.
+The M11 runtime adds verified-host resolution and a site/locale-aware public read port. Tenant and site IDs are derived from the verified hostname lookup, not caller parameters. The repository requires a publication target for the requested route locale, then resolves the translated payload through exact locale, parent language, and site default before falling back to the base revision. The resolved locale is returned with the response and included in its strong ETag. The legacy M9 tenant/slug endpoint remains supported. Cursor-paginated collections, site/domain administration use cases, target-aware cache outbox delivery, and site/locale-bound preview resolution remain follow-up work.
 
 ## Migration / rollout
 
