@@ -28,7 +28,8 @@ public final class PostgresContentDeliveryCacheOutboxRepository implements Conte
               FROM candidates
              WHERE event.tenant_id=candidates.tenant_id AND event.event_id=candidates.event_id
             RETURNING event.event_id,event.content_id,event.old_slug,event.new_slug,
-                      event.old_revision_number,event.new_revision_number,event.reason,event.created_at
+                      event.old_revision_number,event.new_revision_number,event.reason,event.created_at,
+                      event.site_id,event.locale_tag
             """;
         try(Connection c=dataSource.getConnection();PreparedStatement p=c.prepareStatement(sql)){
             p.setObject(1,tenant.value());p.setTimestamp(2,Timestamp.from(now));p.setTimestamp(3,Timestamp.from(now));
@@ -36,7 +37,8 @@ public final class PostgresContentDeliveryCacheOutboxRepository implements Conte
             List<ContentDeliveryCacheEvent> events=new ArrayList<>();
             try(ResultSet r=p.executeQuery()){while(r.next())events.add(new ContentDeliveryCacheEvent(
                 r.getObject(1,UUID.class),r.getObject(2,UUID.class).toString(),r.getString(3),r.getString(4),
-                (Integer)r.getObject(5),(Integer)r.getObject(6),r.getString(7),r.getTimestamp(8).toInstant()));}
+                (Integer)r.getObject(5),(Integer)r.getObject(6),r.getString(7),r.getTimestamp(8).toInstant(),
+                r.getObject(9,UUID.class),r.getString(10)));}
             return List.copyOf(events);
         }catch(SQLException e){throw failure("claim cache invalidation events",e);}
     }
