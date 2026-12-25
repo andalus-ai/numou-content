@@ -12,13 +12,13 @@ M15 adds the operational lifecycle needed to safely bind custom hostnames to a t
    `_numou-content-challenge.<hostname>`.
 4. Only the SHA-256 digest and expiry are persisted. The plaintext challenge is returned once and must not be logged.
 5. Verification reads the current unexpired challenge, resolves TXT records through the injected DNS resolver outside a database transaction, and compares candidate values using a constant-time digest comparison.
-6. A compare-and-set update marks the binding verified only if the same challenge is still current and unexpired.
+6. A compare-and-set update marks the binding verified only if the same challenge is still current and unexpired. Time is checked again after DNS resolution so slow DNS lookups cannot extend the challenge lifetime.
 
-Challenge TTL is bounded to 60 seconds–24 hours. A hostname is globally reserved even after deactivation; this prevents another tenant from claiming a hostname while an old binding is merely disabled. Ownership transfer requires a separate explicit administrative process.
+Challenge TTL is bounded to 60 seconds–24 hours. Pending challenges can be rotated without releasing the globally reserved hostname; a rotated challenge invalidates the previous TXT value. A hostname remains reserved even after deactivation to prevent another tenant from claiming a hostname while an old binding is merely disabled. Ownership transfer requires a separate explicit administrative process.
 
 ## Deactivation and public routing
 
-Deactivation is tenant/site/hostname-scoped, clears any pending challenge, and retains the row and `verified_at` audit timestamp. Public host resolution must require both `domain.active = TRUE` and `domain.verified_at IS NOT NULL`; it must also require `site.active = TRUE`. The M15 migration updates the PostgreSQL resolver accordingly.
+Deactivation is tenant/site/hostname-scoped, clears any pending challenge, and retains the row and `verified_at` audit timestamp. Public host resolution requires both `domain.active = TRUE` and `domain.verified_at IS NOT NULL`; it also requires `site.active = TRUE`.
 
 ## Adapter boundaries
 
@@ -29,8 +29,8 @@ Deactivation is tenant/site/hostname-scoped, clears any pending challenge, and r
 
 ## Migration and compatibility
 
-V13 is additive. Existing verified domain bindings remain active. Existing unverified bindings have no challenge digest and cannot be verified through the new flow until they are re-registered or explicitly challenged by an administrative operation. The hostname remains reserved throughout.
+V13 is additive. Existing verified domain bindings remain active. Existing unverified bindings have no challenge digest and can be issued a challenge through `rotateChallenge`; they remain reserved to their existing tenant/site. Deactivated bindings also remain reserved and cannot be silently reassigned.
 
 ## Verification
 
-Focused application tests cover challenge generation, normalized hostnames, DNS mismatch, successful proof, expiry, deactivation, and stale-challenge compare-and-set behavior. PostgreSQL integration verification must exercise uniqueness, tenant/site scoping, and the active/verified resolver predicate in the composed Numou build.
+Focused application tests cover challenge generation, normalized hostnames, DNS mismatch, successful proof, challenge rotation, expiry, deactivation, and stale-challenge rejection. PostgreSQL integration verification must exercise uniqueness, tenant/site scoping, and the active/verified resolver predicate in the composed Numou build.
