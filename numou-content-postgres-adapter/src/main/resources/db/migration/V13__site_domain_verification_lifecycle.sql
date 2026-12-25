@@ -1,6 +1,6 @@
 -- M15: operational lifecycle for globally reserved custom hostnames.
 -- Existing verified domains remain active. Existing unverified rows remain pending
--- but have no challenge and must be re-registered through the administration flow.
+-- and can receive a fresh challenge through the rotatePending administration operation.
 ALTER TABLE content_site_domain
     ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE,
     ADD COLUMN verification_token_digest VARCHAR(44),
@@ -27,6 +27,9 @@ BEGIN
     END IF;
     IF OLD.verified_at IS NOT NULL AND NEW.verified_at IS DISTINCT FROM OLD.verified_at THEN
         RAISE EXCEPTION 'site domain verification timestamp is immutable' USING ERRCODE = '55000';
+    END IF;
+    IF OLD.active = FALSE AND NEW.active = TRUE THEN
+        RAISE EXCEPTION 'deactivated site domain bindings cannot be reactivated' USING ERRCODE = '55000';
     END IF;
     RETURN NEW;
 END;
