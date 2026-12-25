@@ -31,6 +31,7 @@ class SitePreviewContentResolutionServiceTest {
         assertEquals(7, result.revisionNumber());
         assertEquals(siteId, repository.siteId);
         assertEquals(tenant, repository.tenantId);
+        assertEquals(tenant, grants.lookedUpTenant);
         assertEquals(contentId.toString(), repository.contentId);
         assertEquals(7, repository.revisionNumber);
         assertEquals(List.of("id-id", "id", "en"), repository.localeCandidates);
@@ -75,17 +76,20 @@ class SitePreviewContentResolutionServiceTest {
     private SitePreviewContentResolutionService service(TenantId tenant, UUID resolvedSite,
             PreviewGrant grant, RecordingContentRepository repository) {
         return new SitePreviewContentResolutionService(
-                new SiteDomainResolutionService(host -> Optional.of(
-                        new ResolvedContentSite(tenant, resolvedSite, "preview", "en"))),
+                new SiteDomainResolutionService(host -> "preview.example.com".equals(host)
+                        ? Optional.of(new ResolvedContentSite(tenant, resolvedSite, "preview", "en"))
+                        : Optional.empty()),
                 new PreviewTokenService(new InMemoryTokens(grant), Clock.fixed(NOW, ZoneOffset.UTC)),
                 repository, new LocaleFallbackPolicy());
     }
 
     private static final class InMemoryTokens implements PreviewTokenRepository {
         private final PreviewGrant grant;
+        TenantId lookedUpTenant;
         InMemoryTokens(PreviewGrant grant) { this.grant = grant; }
         public void create(TenantId t, UUID id, String d, String c, int r, Instant e, Instant n) {}
         public Optional<PreviewGrant> findActive(TenantId t, String d, Instant now) {
+            lookedUpTenant = t;
             return grant.expiresAt().isAfter(now) ? Optional.of(grant) : Optional.empty();
         }
         public boolean revoke(TenantId t, UUID id, Instant at) { return false; }
