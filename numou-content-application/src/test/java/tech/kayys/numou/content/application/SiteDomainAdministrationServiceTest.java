@@ -25,6 +25,10 @@ class SiteDomainAdministrationServiceTest {
                 Instant expiry, Instant created) {
             hostname=host; digest=value; expiresAt=expiry; return true;
         }
+        public boolean rotatePending(TenantId tenant, UUID site, String host, String value, Instant expiry) {
+            if (!hostname.equals(host) || deactivated || verified) return false;
+            digest=value; expiresAt=expiry; return true;
+        }
         public Optional<DomainVerificationChallenge> findPending(TenantId tenant, UUID site,
                 String host, Instant now) {
             if (!hostname.equals(host) || deactivated || verified || expiresAt == null || !expiresAt.isAfter(now))
@@ -78,6 +82,21 @@ class SiteDomainAdministrationServiceTest {
         var expired = new SiteDomainAdministrationService(repo, name -> List.of("wrong"), expiredClock);
         assertFalse(expired.verify(tenant, site, "news.example.com"));
         assertFalse(repo.verified);
+    }
+
+    @Test void rotatingChallengeInvalidatesThePreviousTxtProof() {
+        var repo = new FakeRepository();
+        var tenant = new TenantId(UUID.randomUUID());
+        var site = UUID.randomUUID();
+        var txtValues = new ArrayList<String>();
+        var service = new SiteDomainAdministrationService(repo, name -> List.copyOf(txtValues), fixedClock());
+        var first = service.register(tenant, site, "news.example.com", Duration.ofHours(1));
+        var second = service.rotateChallenge(tenant, site, "news.example.com", Duration.ofHours(1));
+        txtValues.add(first.txtRecordValue());
+        assertFalse(service.verify(tenant, site, "news.example.com"));
+        txtValues.clear();
+        txtValues.add(second.txtRecordValue());
+        assertTrue(service.verify(tenant, site, "news.example.com"));
     }
 
     @Test void deactivationPreventsFurtherVerification() {
