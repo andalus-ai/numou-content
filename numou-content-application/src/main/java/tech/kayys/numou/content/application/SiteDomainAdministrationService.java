@@ -40,38 +40,60 @@ public final class SiteDomainAdministrationService {
 
     /** Registers a globally reserved hostname and returns the one-time TXT proof value. */
     public DomainChallenge register(TenantId tenantId, UUID siteId, String hostname, Duration ttl) {
-        Objects.requireNonNull(tenantId); Objects.requireNonNull(siteId); Objects.requireNonNull(ttl);
-        String normalized = SiteDomainResolutionService.normalizeHost(hostname);
-        if (normalized.length() > 220)
-            throw new IllegalArgumentException("Hostname is too long for the verification TXT record");
+        Objects.requireNonNull(tenantId); Objects.requireNonNull(siteId);
+        return issueChallenge(tenantId, siteId, normalizeAndValidateHost(hostname), ttl, true);
+    }
+
+    /** Rotates an expired or compromised challenge without releasing the hostname reservation. */
+    public DomainChallenge rotateChallenge(TenantId tenantId, UUID siteId, String hostname, Duration ttl) {
+        Objects.requireNonNull(tenantId); Objects.requireNonNull(siteId);
+        return issueChallenge(tenantId, siteId, normalizeAndValidateHost(hostname), ttl, false);
+    }
+
+    private DomainChallenge issueChallenge(TenantId tenantId, UUID siteId, String hostname,
+            Duration ttl, boolean register) {
+        Objects.requireNonNull(ttl);
         validateTtl(ttl);
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         Instant now = clock.instant();
         Instant expiresAt = now.plus(ttl);
-        if (!repository.registerPending(tenantId, siteId, normalized, digest(token), expiresAt, now))
-            throw new IllegalStateException("Hostname is already reserved");
-        return new DomainChallenge(normalized, CHALLENGE_LABEL + "." + normalized, token, expiresAt);
+        String tokenDigest = digest(token);
+        boolean stored = register
+                ? repository.registerPending(tenantId, siteId, hostname, tokenDigest, expiresAt, now)
+                : repository.rotatePending(tenantId, siteId, hostname, tokenDigest, expiresAt);
+        if (!stored) throw new IllegalStateException(register
+                ? "Hostname is already reserved or the target site does not exist"
+                : "Pending domain binding was not found");
+        return new DomainChallenge(hostname, CHALLENGE_LABEL + "." + hostname, token, expiresAt);
     }
 
     /** Resolves DNS outside persistence transactions and verifies only the current unexpired challenge. */
     public boolean verify(TenantId tenantId, UUID siteId, String hostname) {
         Objects.requireNonNull(tenantId); Objects.requireNonNull(siteId);
         String normalized = SiteDomainResolutionService.normalizeHost(hostname);
-        Instant now = clock.instant();
+        Instant lookupAt = clock.instant();
         DomainVerificationChallenge challenge = repository
-                .findPending(tenantId, siteId, normalized, now).orElse(null);
+                .findPending(tenantId, siteId, normalized, lookupAt).orElse(null);
         if (challenge == null) return false;
         List<String> values = dns.resolveTxt(CHALLENGE_LABEL + "." + normalized);
         if (values == null || values.stream().noneMatch(value -> matches(value, challenge.tokenDigest())))
             return false;
-        return repository.markVerified(tenantId, siteId, normalized, challenge.tokenDigest(), now);
+        // Re-read time after the external DNS call; a slow lookup must not extend challenge validity.
+        return repository.markVerified(tenantId, siteId, normalized, challenge.tokenDigest(), clock.instant());
     }
 
     public boolean deactivate(TenantId tenantId, UUID siteId, String hostname) {
         Objects.requireNonNull(tenantId); Objects.requireNonNull(siteId);
         return repository.deactivate(tenantId, siteId, SiteDomainResolutionService.normalizeHost(hostname));
+    }
+
+    private String normalizeAndValidateHost(String hostname) {
+        String normalized = SiteDomainResolutionService.normalizeHost(hostname);
+        if (normalized.length() > 220)
+            throw new IllegalArgumentException("Hostname is too long for the verification TXT record");
+        return normalized;
     }
 
     private void validateTtl(Duration ttl) {
