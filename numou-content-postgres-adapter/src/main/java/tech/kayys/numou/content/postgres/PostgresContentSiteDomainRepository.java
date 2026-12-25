@@ -15,7 +15,8 @@ public final class PostgresContentSiteDomainRepository implements ContentSiteDom
           FROM content_site_domain domain
           JOIN content_site site
             ON site.tenant_id = domain.tenant_id AND site.site_id = domain.site_id
-         WHERE domain.hostname = ? AND domain.verified_at IS NOT NULL AND site.active = TRUE
+         WHERE domain.hostname = ? AND domain.verified_at IS NOT NULL
+           AND domain.active = TRUE AND site.active = TRUE
         """;
     private final DataSource dataSource;
     public PostgresContentSiteDomainRepository(DataSource dataSource) {
