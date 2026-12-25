@@ -3,10 +3,10 @@
 CREATE FUNCTION guard_content_publication_target_revision()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE entry_status VARCHAR(32);
-DECLARE current_revision INTEGER;
+DECLARE entry_revision INTEGER;
 BEGIN
-    SELECT status, current_revision INTO entry_status, current_revision
-      FROM content_entry
+    SELECT e.status, e.current_revision INTO entry_status, entry_revision
+      FROM content_entry e
      WHERE tenant_id=NEW.tenant_id AND content_id=NEW.content_id
      FOR UPDATE;
     IF entry_status IS NULL THEN
@@ -15,7 +15,7 @@ BEGIN
     IF entry_status NOT IN ('APPROVED','PUBLISHED') THEN
         RAISE EXCEPTION 'publication requires approved or already published content';
     END IF;
-    IF current_revision IS DISTINCT FROM NEW.published_revision_number THEN
+    IF entry_revision IS DISTINCT FROM NEW.published_revision_number THEN
         RAISE EXCEPTION 'publication target must pin the current approved revision';
     END IF;
     RETURN NEW;
