@@ -44,6 +44,24 @@ public final class PostgresContentSiteDomainAdministrationRepository
     }
 
     @Override
+    public boolean rotatePending(TenantId tenantId, UUID siteId, String hostname, String digest,
+            Instant expiresAt) {
+        String sql = """
+            UPDATE content_site_domain
+               SET verification_token_digest = ?, verification_expires_at = ?
+             WHERE tenant_id = ? AND site_id = ? AND hostname = ?
+               AND active = TRUE AND verified_at IS NULL
+            """;
+        try (Connection c = dataSource.getConnection(); PreparedStatement p = c.prepareStatement(sql)) {
+            p.setString(1, digest); p.setTimestamp(2, Timestamp.from(expiresAt));
+            p.setObject(3, tenantId.value()); p.setObject(4, siteId); p.setString(5, hostname);
+            return p.executeUpdate() == 1;
+        } catch (SQLException e) {
+            throw failure("rotate site domain challenge", e);
+        }
+    }
+
+    @Override
     public Optional<DomainVerificationChallenge> findPending(TenantId tenantId, UUID siteId,
             String hostname, Instant now) {
         String sql = """
