@@ -11,6 +11,10 @@ public interface ContentSiteDomainAdministrationRepository {
     boolean registerPending(TenantId tenantId, UUID siteId, String hostname, String tokenDigest,
             Instant expiresAt, Instant createdAt);
 
+    /** Replaces a pending/expired challenge without changing hostname ownership. */
+    boolean rotatePending(TenantId tenantId, UUID siteId, String hostname, String tokenDigest,
+            Instant expiresAt);
+
     Optional<DomainVerificationChallenge> findPending(TenantId tenantId, UUID siteId,
             String hostname, Instant now);
 
