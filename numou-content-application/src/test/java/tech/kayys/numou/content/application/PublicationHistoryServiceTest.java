@@ -29,7 +29,7 @@ class PublicationHistoryServiceTest {
         assertEquals(1,result.size()); assertEquals("id-id",fake.locale);
         assertEquals(tenant,fake.tenant); assertEquals(content,fake.content); assertEquals(site,fake.site);
         assertEquals(timestamp,fake.before); assertEquals(event,fake.beforeId); assertEquals(25,fake.limit);
-        assertEquals("editor-42",result.getFirst().actorId());
+        assertEquals("editor-42",result.get(0).actorId());
     }
 
     @Test void rejectsPartialCursorAndUnboundedPageSize() {
