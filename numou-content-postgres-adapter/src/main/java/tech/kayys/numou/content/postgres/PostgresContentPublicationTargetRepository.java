@@ -10,19 +10,28 @@ import tech.kayys.numou.content.domain.ContentId;
 import tech.kayys.numou.content.domain.TenantId;
 import tech.kayys.numou.content.spi.ContentPublicationTarget;
 import tech.kayys.numou.content.spi.ContentPublicationTargetRepository;
-/** PostgreSQL adapter. Publish/replace/unpublish and cache-outbox trigger effects are atomic. */
+import tech.kayys.numou.content.spi.PublicationActorContext;
+/** PostgreSQL adapter. Publish/replace/unpublish, audit history and cache-outbox effects are atomic. */
 public final class PostgresContentPublicationTargetRepository implements ContentPublicationTargetRepository {
  private final DataSource dataSource;
  public PostgresContentPublicationTargetRepository(DataSource dataSource){this.dataSource=Objects.requireNonNull(dataSource);}
  @Override public boolean publish(TenantId t,ContentId c,UUID s,String l,int revision,String slug){
+  return publish(t,c,s,l,revision,slug,null);
+ }
+ @Override public boolean publish(TenantId t,ContentId c,UUID s,String l,int revision,String slug,PublicationActorContext actor){
   return transact(connection->{
+   setAuditContext(connection,actor);
    if(!lockPublishable(connection,t,c,s,l,revision))return false;
    String sql="INSERT INTO content_publication_target(tenant_id,content_id,site_id,locale_tag,published_revision_number,public_slug,published_at,updated_at) VALUES(?,?,?,?,?,?,clock_timestamp(),clock_timestamp()) ON CONFLICT(tenant_id,content_id,site_id,locale_tag) DO NOTHING";
    try(PreparedStatement p=connection.prepareStatement(sql)){p.setObject(1,t.value());p.setObject(2,c.value());p.setObject(3,s);p.setString(4,l);p.setInt(5,revision);p.setString(6,slug);return p.executeUpdate()==1;}
   });
  }
  @Override public boolean replace(TenantId t,ContentId c,UUID s,String l,int oldRevision,int newRevision,String slug){
+  return replace(t,c,s,l,oldRevision,newRevision,slug,null);
+ }
+ @Override public boolean replace(TenantId t,ContentId c,UUID s,String l,int oldRevision,int newRevision,String slug,PublicationActorContext actor){
   return transact(connection->{
+   setAuditContext(connection,actor);
    if(!lockPublishable(connection,t,c,s,l,newRevision))return false;
    String delete="DELETE FROM content_publication_target WHERE tenant_id=? AND content_id=? AND site_id=? AND locale_tag=? AND published_revision_number=?";
    try(PreparedStatement p=connection.prepareStatement(delete)){p.setObject(1,t.value());p.setObject(2,c.value());p.setObject(3,s);p.setString(4,l);p.setInt(5,oldRevision);if(p.executeUpdate()!=1)return false;}
@@ -31,10 +40,23 @@ public final class PostgresContentPublicationTargetRepository implements Content
   });
  }
  @Override public boolean unpublish(TenantId t,ContentId c,UUID s,String l,int expectedRevision){
+  return unpublish(t,c,s,l,expectedRevision,null);
+ }
+ @Override public boolean unpublish(TenantId t,ContentId c,UUID s,String l,int expectedRevision,PublicationActorContext actor){
   return transact(connection->{
+   setAuditContext(connection,actor);
    String sql="DELETE FROM content_publication_target WHERE tenant_id=? AND content_id=? AND site_id=? AND locale_tag=? AND published_revision_number=?";
    try(PreparedStatement p=connection.prepareStatement(sql)){p.setObject(1,t.value());p.setObject(2,c.value());p.setObject(3,s);p.setString(4,l);p.setInt(5,expectedRevision);return p.executeUpdate()==1;}
   });
+ }
+ /** Always overwrite both transaction-local settings, including empty values, to prevent pooled-session leakage. */
+ private void setAuditContext(Connection connection,PublicationActorContext actor)throws SQLException{
+  String sql="SELECT set_config('app.actor_id', ?, true), set_config('app.correlation_id', ?, true)";
+  try(PreparedStatement p=connection.prepareStatement(sql)){
+   p.setString(1,actor==null||actor.actorId()==null?"":actor.actorId());
+   p.setString(2,actor==null||actor.correlationId()==null?"":actor.correlationId());
+   p.execute();
+  }
  }
  @Override public Optional<ContentPublicationTarget> find(TenantId t,ContentId c,UUID s,String l){
   String sql=select()+" WHERE tenant_id=? AND content_id=? AND site_id=? AND locale_tag=?";
