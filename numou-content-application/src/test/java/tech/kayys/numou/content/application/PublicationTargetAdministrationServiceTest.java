@@ -11,6 +11,10 @@ class PublicationTargetAdministrationServiceTest {
  static final class Fake implements ContentPublicationTargetRepository {
   final Map<String,ContentPublicationTarget> rows=new HashMap<>();
   boolean publishable=true;
+  tech.kayys.numou.content.spi.PublicationActorContext lastActorContext;
+  public boolean publish(TenantId t,ContentId c,UUID s,String l,int rev,String slug,tech.kayys.numou.content.spi.PublicationActorContext actor){lastActorContext=actor;return publish(t,c,s,l,rev,slug);}
+  public boolean replace(TenantId t,ContentId c,UUID s,String l,int oldRev,int newRev,String slug,tech.kayys.numou.content.spi.PublicationActorContext actor){lastActorContext=actor;return replace(t,c,s,l,oldRev,newRev,slug);}
+  public boolean unpublish(TenantId t,ContentId c,UUID s,String l,int rev,tech.kayys.numou.content.spi.PublicationActorContext actor){lastActorContext=actor;return unpublish(t,c,s,l,rev);}
   String key(TenantId t,ContentId c,UUID s,String l){return t.value()+":"+c.value()+":"+s+":"+l;}
   public boolean publish(TenantId t,ContentId c,UUID s,String l,int rev,String slug){
    if(!publishable||rows.containsKey(key(t,c,s,l)))return false;
@@ -59,4 +63,21 @@ class PublicationTargetAdministrationServiceTest {
   assertThrows(IllegalArgumentException.class,()->service.publish(tenant,content,site,"en",1,"bad slug"));
   assertThrows(IllegalArgumentException.class,()->service.listBySite(tenant,site,101));
  }
+ @Test void propagatesTrustedActorAndCorrelationContext(){
+  var repo=new Fake();var service=new PublicationTargetAdministrationService(repo,new LocaleFallbackPolicy());
+  var tenant=new TenantId(UUID.randomUUID());var content=ContentId.newId();var site=UUID.randomUUID();
+  var actor=new tech.kayys.numou.content.spi.PublicationActorContext("user:42","req-abc");
+  service.publish(tenant,content,site,"en",1,"news",actor);
+  assertEquals(actor,repo.lastActorContext);
+  service.replace(tenant,content,site,"en",1,2,"news-v2",actor);
+  assertEquals(actor,repo.lastActorContext);
+  service.unpublish(tenant,content,site,"en",2,actor);
+  assertEquals(actor,repo.lastActorContext);
+ }
+ @Test void publicationActorContextRejectsBlankOrOversizedValues(){
+  assertThrows(IllegalArgumentException.class,()->new tech.kayys.numou.content.spi.PublicationActorContext(" ","corr"));
+  assertThrows(IllegalArgumentException.class,()->new tech.kayys.numou.content.spi.PublicationActorContext("x".repeat(201),"corr"));
+  assertThrows(IllegalArgumentException.class,()->new tech.kayys.numou.content.spi.PublicationActorContext("actor","x".repeat(129)));
+ }
+
 }
