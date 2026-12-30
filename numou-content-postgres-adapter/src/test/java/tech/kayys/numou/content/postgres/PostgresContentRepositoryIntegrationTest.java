@@ -26,7 +26,7 @@ class PostgresContentRepositoryIntegrationTest {
         String password=System.getenv().getOrDefault("CONTENT_TEST_DB_PASSWORD","postgres");
         dataSource=new DriverManagerDataSource(url,user,password);
         repository=new PostgresContentRepository(dataSource);
-        for(String migration:new String[]{"V1__content_core.sql","V2__content_type_schemas.sql","V3__content_lifecycle.sql","V4__bind_content_revisions_to_schema.sql","V5__content_database_invariant_hardening.sql","V6__content_editorial_workflow.sql"}) {
+        for(String migration:new String[]{"V1__content_core.sql","V2__content_type_schemas.sql","V3__content_lifecycle.sql","V4__bind_content_revisions_to_schema.sql","V5__content_media_management.sql","V6__content_database_invariant_hardening.sql","V7__content_editorial_workflow.sql","V8__scheduled_content_publishing.sql","V9__public_content_delivery.sql","V10__preview_tokens_and_delivery_cache_outbox.sql","V11__localization_and_multi_site_publishing.sql","V12__site_locale_cache_invalidation.sql","V13__site_domain_verification_lifecycle.sql","V14__site_administration_lifecycle.sql","V15__site_supported_locale_configuration.sql","V16__publication_target_revision_guard.sql","V17__site_deactivation_cache_invalidation.sql","V18__publication_history_audit.sql"}) {
             try(InputStream in=getClassResource(migration)) {
                 String sql=new String(Objects.requireNonNull(in,"Missing migration resource: "+migration).readAllBytes(),StandardCharsets.UTF_8);
                 try(Connection c=dataSource.getConnection();Statement s=c.createStatement()){s.execute(sql);}
@@ -230,6 +230,122 @@ class PostgresContentRepositoryIntegrationTest {
         assertTrue(outbox.markDeadLetter(tenant,claimed.get(0).eventId(),worker,now.plusSeconds(2),"permanent workflow error"));
         assertTrue(outbox.claim(worker,now.plusSeconds(3),now.plusSeconds(123),10).isEmpty(),
                 "Dead-lettered rows must never re-enter the claim queue");
+    }
+
+
+    @Test void publicationAuditCapturesTrustedActorAndCorrelationForPublishAndUnpublish() throws Exception {
+        TenantId tenant=new TenantId(UUID.randomUUID());
+        ContentEntry entry=seedApprovedContent(tenant,"audit-entry");
+        UUID site=seedSite(tenant,"audit-site");
+        PostgresContentPublicationTargetRepository targets=new PostgresContentPublicationTargetRepository(dataSource);
+        var actor=new tech.kayys.numou.content.spi.PublicationActorContext("principal:user-17","request-9f3");
+        assertTrue(targets.publish(tenant,entry.id(),site,"en",1,"audit-route",actor));
+        assertTrue(targets.unpublish(tenant,entry.id(),site,"en",1,
+                tech.kayys.numou.content.spi.PublicationActorContext.system("job-unpublish-4")));
+
+        try(Connection c=dataSource.getConnection();
+            PreparedStatement p=c.prepareStatement(
+                    "SELECT action,actor_id,correlation_id FROM content_publication_history WHERE tenant_id=? AND content_id=? ORDER BY occurred_at,event_id")) {
+            p.setObject(1,tenant.value());p.setObject(2,entry.id().value());
+            try(ResultSet rows=p.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals("PUBLISHED",rows.getString("action"));
+                assertEquals("principal:user-17",rows.getString("actor_id"));
+                assertEquals("request-9f3",rows.getString("correlation_id"));
+                assertTrue(rows.next());
+                assertEquals("UNPUBLISHED",rows.getString("action"));
+                assertNull(rows.getString("actor_id"));
+                assertEquals("job-unpublish-4",rows.getString("correlation_id"));
+                assertFalse(rows.next());
+            }
+        }
+    }
+
+    @Test void publicationAuditMutationIsRejectedAndRollbackRemovesRouteAndHistory() throws Exception {
+        TenantId tenant=new TenantId(UUID.randomUUID());
+        ContentEntry entry=seedApprovedContent(tenant,"rollback-entry");
+        UUID site=seedSite(tenant,"rollback-site");
+        PostgresContentPublicationTargetRepository targets=new PostgresContentPublicationTargetRepository(dataSource);
+        execute("CREATE FUNCTION content_test_reject_publication_history() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RAISE EXCEPTION 'forced audit failure'; END; $");
+        execute("CREATE TRIGGER trg_test_reject_publication_history BEFORE INSERT ON content_publication_history FOR EACH ROW EXECUTE FUNCTION content_test_reject_publication_history()");
+        try {
+            assertThrows(IllegalStateException.class,()->targets.publish(tenant,entry.id(),site,"en",1,"rollback-route",
+                    new tech.kayys.numou.content.spi.PublicationActorContext("principal:rollback","corr-rollback")));
+        } finally {
+            execute("DROP TRIGGER IF EXISTS trg_test_reject_publication_history ON content_publication_history");
+            execute("DROP FUNCTION IF EXISTS content_test_reject_publication_history()");
+        }
+        assertTrue(targets.find(tenant,entry.id(),site,"en").isEmpty(),
+                "The route insert must roll back when the audit trigger fails");
+        try(Connection c=dataSource.getConnection();
+            PreparedStatement p=c.prepareStatement("SELECT count(*) FROM content_publication_history WHERE tenant_id=? AND content_id=?")) {
+            p.setObject(1,tenant.value());p.setObject(2,entry.id().value());
+            try(ResultSet rows=p.executeQuery()){assertTrue(rows.next());assertEquals(0,rows.getInt(1));}
+        }
+    }
+
+    @Test void publicationAuditHistoryIsTenantScopedAndAppendOnly() throws Exception {
+        TenantId tenant=new TenantId(UUID.randomUUID());
+        TenantId otherTenant=new TenantId(UUID.randomUUID());
+        ContentEntry entry=seedApprovedContent(tenant,"tenant-audit-entry");
+        UUID site=seedSite(tenant,"tenant-audit-site");
+        PostgresContentPublicationTargetRepository targets=new PostgresContentPublicationTargetRepository(dataSource);
+        assertTrue(targets.publish(tenant,entry.id(),site,"en",1,"tenant-route",
+                new tech.kayys.numou.content.spi.PublicationActorContext("principal:tenant-a","corr-tenant-a")));
+        try(Connection c=dataSource.getConnection();
+            PreparedStatement p=c.prepareStatement("SELECT count(*) FROM content_publication_history WHERE tenant_id=? AND content_id=?")) {
+            p.setObject(1,otherTenant.value());p.setObject(2,entry.id().value());
+            try(ResultSet rows=p.executeQuery()){assertTrue(rows.next());assertEquals(0,rows.getInt(1));}
+        }
+        assertThrows(SQLException.class,()->execute("UPDATE content_publication_history SET public_slug='tampered' WHERE tenant_id='"+
+                tenant.value()+"' AND content_id='"+entry.id().value()+"'"));
+        assertThrows(SQLException.class,()->execute("DELETE FROM content_publication_history WHERE tenant_id='"+
+                tenant.value()+"' AND content_id='"+entry.id().value()+"'"));
+    }
+
+    @Test void transactionLocalAuditSettingsDoNotSurviveCommitOrRollback() throws Exception {
+        try(Connection c=dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try(PreparedStatement p=c.prepareStatement("SELECT set_config('app.actor_id', ?, true), set_config('app.correlation_id', ?, true)")) {
+                p.setString(1,"principal:temporary");p.setString(2,"corr-temporary");p.execute();
+            }
+            c.commit();
+            try(Statement s=c.createStatement();ResultSet r=s.executeQuery("SELECT current_setting('app.actor_id', true), current_setting('app.correlation_id', true)")) {
+                assertTrue(r.next());
+                assertTrue(r.getString(1)==null||r.getString(1).isEmpty());
+                assertTrue(r.getString(2)==null||r.getString(2).isEmpty());
+            }
+            c.setAutoCommit(false);
+            try(PreparedStatement p=c.prepareStatement("SELECT set_config('app.actor_id', ?, true), set_config('app.correlation_id', ?, true)")) {
+                p.setString(1,"principal:rolled-back");p.setString(2,"corr-rolled-back");p.execute();
+            }
+            c.rollback();
+            try(Statement s=c.createStatement();ResultSet r=s.executeQuery("SELECT current_setting('app.actor_id', true), current_setting('app.correlation_id', true)")) {
+                assertTrue(r.next());
+                assertTrue(r.getString(1)==null||r.getString(1).isEmpty());
+                assertTrue(r.getString(2)==null||r.getString(2).isEmpty());
+            }
+        }
+    }
+
+    private ContentEntry seedApprovedContent(TenantId tenant,String suffix) throws SQLException {
+        ActorId author=new ActorId(UUID.randomUUID());
+        ContentTypeId type=seedPublishedSchema(tenant,1);
+        ContentEntry entry=ContentEntry.create(tenant,"Audit "+suffix,suffix,"{}",type,1,author,Instant.now());
+        repository.create(entry);
+        execute("UPDATE content_entry SET status='IN_REVIEW' WHERE tenant_id='"+tenant.value()+"' AND content_id='"+entry.id().value()+"'");
+        execute("UPDATE content_entry SET status='APPROVED' WHERE tenant_id='"+tenant.value()+"' AND content_id='"+entry.id().value()+"'");
+        return entry;
+    }
+
+    private UUID seedSite(TenantId tenant,String key) throws SQLException {
+        UUID site=UUID.randomUUID();Timestamp now=Timestamp.from(Instant.now());
+        try(Connection c=dataSource.getConnection();
+            PreparedStatement p=c.prepareStatement("INSERT INTO content_site(tenant_id,site_id,site_key,display_name,default_locale,active,created_at,updated_at) VALUES (?,?,?,?,?,TRUE,?,?)")) {
+            p.setObject(1,tenant.value());p.setObject(2,site);p.setString(3,key);p.setString(4,"Audit "+key);
+            p.setString(5,"en");p.setTimestamp(6,now);p.setTimestamp(7,now);p.executeUpdate();
+        }
+        return site;
     }
 
     private static void execute(String sql) throws SQLException {
