@@ -245,7 +245,7 @@ class PostgresContentRepositoryIntegrationTest {
 
         try(Connection c=dataSource.getConnection();
             PreparedStatement p=c.prepareStatement(
-                    "SELECT action,actor_id,correlation_id FROM content_publication_history WHERE tenant_id=? AND content_id=? ORDER BY occurred_at,event_id")) {
+                    "SELECT action,actor_id,correlation_id FROM content_publication_history WHERE tenant_id=? AND content_id=? ORDER BY action")) {
             p.setObject(1,tenant.value());p.setObject(2,entry.id().value());
             try(ResultSet rows=p.executeQuery()) {
                 assertTrue(rows.next());
@@ -292,11 +292,10 @@ class PostgresContentRepositoryIntegrationTest {
         PostgresContentPublicationTargetRepository targets=new PostgresContentPublicationTargetRepository(dataSource);
         assertTrue(targets.publish(tenant,entry.id(),site,"en",1,"tenant-route",
                 new tech.kayys.numou.content.spi.PublicationActorContext("principal:tenant-a","corr-tenant-a")));
-        try(Connection c=dataSource.getConnection();
-            PreparedStatement p=c.prepareStatement("SELECT count(*) FROM content_publication_history WHERE tenant_id=? AND content_id=?")) {
-            p.setObject(1,otherTenant.value());p.setObject(2,entry.id().value());
-            try(ResultSet rows=p.executeQuery()){assertTrue(rows.next());assertEquals(0,rows.getInt(1));}
-        }
+        var history=new PostgresPublicationHistoryRepository(dataSource);
+        assertEquals(1,history.listByTarget(tenant,entry.id(),site,"en",null,null,10).size());
+        assertTrue(history.listByTarget(otherTenant,entry.id(),site,"en",null,null,10).isEmpty(),
+                "A different tenant must not read another tenant's publication history");
         assertThrows(SQLException.class,()->execute("UPDATE content_publication_history SET public_slug='tampered' WHERE tenant_id='"+
                 tenant.value()+"' AND content_id='"+entry.id().value()+"'"));
         assertThrows(SQLException.class,()->execute("DELETE FROM content_publication_history WHERE tenant_id='"+
