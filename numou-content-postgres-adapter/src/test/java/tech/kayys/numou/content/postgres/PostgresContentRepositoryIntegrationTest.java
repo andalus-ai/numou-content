@@ -266,7 +266,7 @@ class PostgresContentRepositoryIntegrationTest {
         ContentEntry entry=seedApprovedContent(tenant,"rollback-entry");
         UUID site=seedSite(tenant,"rollback-site");
         PostgresContentPublicationTargetRepository targets=new PostgresContentPublicationTargetRepository(dataSource);
-        execute("CREATE FUNCTION content_test_reject_publication_history() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RAISE EXCEPTION 'forced audit failure'; END; $");
+        execute("CREATE FUNCTION content_test_reject_publication_history() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''forced audit failure''; END;'");
         execute("CREATE TRIGGER trg_test_reject_publication_history BEFORE INSERT ON content_publication_history FOR EACH ROW EXECUTE FUNCTION content_test_reject_publication_history()");
         try {
             assertThrows(IllegalStateException.class,()->targets.publish(tenant,entry.id(),site,"en",1,"rollback-route",
